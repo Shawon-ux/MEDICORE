@@ -1,18 +1,19 @@
 import { useState } from 'react'
-import { BookMarked, Boxes, Copy, HeartPulse, KeyRound, ShieldCheck, UserPlus, Users } from 'lucide-react'
+import { BookMarked, Boxes, Sparkles, Copy, HeartPulse, KeyRound, ShieldCheck, UserPlus, Users } from 'lucide-react'
 import { api } from '../api'
 import { Badge, Confirm, Empty, ErrorBox, Modal, PageHead, Spinner, StatusBadge, Tabs, useLoad, useToast } from '../ui'
 
 export default function Admin() {
-  const [tab, setTab] = useState<'users' | 'access' | 'models' | 'sources' | 'health'>('users')
+  const [tab, setTab] = useState<'users' | 'access' | 'ai' | 'models' | 'sources' | 'health'>('users')
   return (
     <>
       <PageHead title="Administration" sub="Manage accounts, access scopes, model registry, knowledge sources and system health. Administrators have no automatic clinical authority." />
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: 'users', label: 'Users & roles', icon: <Users size={16} /> }, { id: 'access', label: 'Workspace access', icon: <ShieldCheck size={16} /> },
+        { id: 'ai', label: 'AI settings', icon: <Sparkles size={16} /> },
         { id: 'models', label: 'Model registry', icon: <Boxes size={16} /> }, { id: 'sources', label: 'Knowledge sources', icon: <BookMarked size={16} /> },
         { id: 'health', label: 'System health', icon: <HeartPulse size={16} /> }]} />
-      {tab === 'users' && <UsersTab />}{tab === 'access' && <AccessTab />}{tab === 'models' && <ModelsTab />}{tab === 'sources' && <SourcesTab />}{tab === 'health' && <HealthTab />}
+      {tab === 'users' && <UsersTab />}{tab === 'access' && <AccessTab />}{tab === 'ai' && <AiTab />}{tab === 'models' && <ModelsTab />}{tab === 'sources' && <SourcesTab />}{tab === 'health' && <HealthTab />}
     </>
   )
 }
@@ -149,6 +150,52 @@ function HealthTab() {
       <div className="card"><h3 style={{ marginBottom: 6 }}>Services</h3><Row k="Database" v={data.database} ok={data.database === 'ok'} /><Row k="Encrypted object store" v={`${data.storage_files} files`} ok /><Row k="OCR engine (Tesseract)" v={data.ocr_engine ? 'available' : 'not installed'} ok={data.ocr_engine} /><Row k="Claude-written answers" v={data.llm?.enabled ? `on (${data.llm.model})` : 'off — set ANTHROPIC_API_KEY'} /><Row k="Models enabled" v={data.models_enabled} /><Row k="Users" v={data.users} /></div>
       <div className="card"><h3 style={{ marginBottom: 6 }}>Processing queue</h3><Row k="Queued" v={data.queue.queued} /><Row k="Processing" v={data.queue.processing} /><Row k="Failed documents" v={data.queue.failed} ok={data.queue.failed === 0} />
         <div className="small muted" style={{ marginTop: 10 }}>Server time {data.time}. Auto-refreshes every 5 s.</div></div>
+    </div>
+  )
+}
+
+
+function AiTab() {
+  const { data, loading, reload } = useLoad(() => api.get('/admin/ai-settings'), [])
+  const [key, setKey] = useState(''); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null)
+  const toast = useToast()
+  if (loading && !data) return <Spinner />
+  async function save() {
+    setBusy(true); setMsg(null)
+    try {
+      await api.put('/admin/ai-settings', { api_key: key.trim() }); setKey('')
+      try { await api.post('/admin/ai-settings/test'); setMsg({ ok: true, t: 'Key saved and verified — the assistant can now answer any question.' }) }
+      catch (e: any) { setMsg({ ok: false, t: `Key saved, but the test failed: ${e.message}` }) }
+      reload(true)
+    } catch (e: any) { setMsg({ ok: false, t: e.message }) } finally { setBusy(false) }
+  }
+  return (
+    <div className="grid g2" style={{ alignItems: 'start' }}>
+      <div className="card col">
+        <h3 className="row"><Sparkles size={18} /> AI connection {data.enabled ? <Badge color="green">connected</Badge> : <Badge color="amber">not connected</Badge>}</h3>
+        <p className="muted small" style={{ margin: 0 }}>Adds a real AI model to the assistant, so it can answer questions that are not covered by the approved sources.</p>
+        {msg && <div className={`alert ${msg.ok ? 'ok' : 'err'}`} role="status">{msg.t}</div>}
+        {data.enabled && <div className="small">{data.provider === 'groq' ? 'Groq' : 'Anthropic'} · model <b>{data.model}</b> · key <span className="mono">{data.key_hint}</span> · set via {data.source === 'environment' ? 'server environment variable' : 'this page'}</div>}
+        {data.source !== 'environment' && (<>
+          <div><label className="f" htmlFor="ak">{data.enabled ? 'Replace API key' : 'API key (Anthropic or Groq)'}</label>
+            <input id="ak" type="password" autoComplete="off" placeholder="sk-ant-…  or  gsk_…" value={key} onChange={(e) => setKey(e.target.value)} />
+            <div className="small muted">Keys starting with gsk_ use Groq; others use Anthropic Claude. It is stored encrypted on this server and never shown again.</div></div>
+          <div className="row wrap">
+            <button className="btn primary" disabled={busy || key.trim().length < 20} onClick={save}>{busy ? 'Verifying…' : 'Save & test'}</button>
+            {data.enabled && <button className="btn" onClick={async () => { try { await api.post('/admin/ai-settings/test'); toast('Connection works', 'ok') } catch (e: any) { toast(e.message, 'err') } }}>Test connection</button>}
+            {data.enabled && <button className="btn danger" onClick={async () => { await api.put('/admin/ai-settings', { api_key: '' }); toast('Key removed'); reload(true) }}>Remove key</button>}
+          </div></>)}
+      </div>
+      <div className="col">
+        <div className="card col">
+          <h3>Answer behaviour</h3>
+          <label className="row" style={{ alignItems: 'flex-start' }}>
+            <input type="checkbox" disabled={!data.enabled} checked={data.general_mode} onChange={async (e) => { await api.put('/admin/ai-settings', { general_mode: e.target.checked }); reload(true) }} />
+            <span><b>Answer from general knowledge</b><div className="small muted">When the approved sources have no relevant evidence, the AI answers from its own knowledge. These answers are labelled “General AI knowledge — not from approved sources” and carry no citations. Turn off to allow only source-backed answers.</div></span>
+          </label>
+        </div>
+        <div className="alert warn small"><span><b>Privacy:</b> with a key connected, each question (and any retrieved passages) is sent to the AI provider (Anthropic or Groq). Staff should not type patient identifiers into the assistant. Personalised diagnosis or dosing requests are still declined before any model is called.</span></div>
+      </div>
     </div>
   )
 }

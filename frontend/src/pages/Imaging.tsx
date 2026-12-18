@@ -1,19 +1,24 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { AlertTriangle, ArrowLeft, Check, Contrast, Cpu, FlipHorizontal, MapPin, RotateCw, ScanLine, X, ZoomIn } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Camera, ImagePlus, Check, Contrast, Cpu, FlipHorizontal, MapPin, RotateCw, ScanLine, X, ZoomIn } from 'lucide-react'
 import { api, fmtDateTime } from '../api'
 import { useAuth } from '../auth'
-import { AiBanner, Badge, Empty, ErrorBox, PageHead, Spinner, StatusBadge, useLoad, useToast } from '../ui'
+import { AiBanner, Badge, Empty, ErrorBox, Modal, PageHead, Spinner, StatusBadge, useLoad, useToast } from '../ui'
 
 export default function ImagingList() {
   const { data, loading, error } = useLoad(() => api.get('/imaging/studies'), [])
   const nav = useNavigate()
+  const { can } = useAuth()
+  const [add, setAdd] = useState(false)
   return (
     <>
-      <PageHead title="Imaging Workspace" sub="Studies across your authorized patient workspaces. Open a study to view it and run configured analysis models." />
+      <PageHead title="Imaging Workspace" sub="Studies across your authorized patient workspaces. Open a study to view it and run configured analysis models.">
+        {can('imaging:upload') && <button className="btn primary" onClick={() => setAdd(true)}><ImagePlus size={16} /> New imaging study</button>}
+      </PageHead>
+      {add && <NewStudy onClose={() => setAdd(false)} onDone={(id: string) => { setAdd(false); nav(`/imaging/${id}`) }} />}
       {error && <ErrorBox error={error} />}
       <div className="card flush">
-        {loading && !data ? <Spinner /> : !data?.length ? <Empty icon={<ScanLine size={34} />} title="No imaging studies" hint="Register a study from a patient workspace's Imaging tab." /> : (
+        {loading && !data ? <Spinner /> : !data?.length ? <Empty icon={<ScanLine size={34} />} title="No imaging studies" hint="Use “New imaging study” above to add your first image." /> : (
           <table><thead><tr><th>Study</th><th>Patient workspace</th><th>Modality</th><th>AI analysis</th><th>Added</th></tr></thead>
             <tbody>{data.map((s: any) => (
               <tr key={s.id} className="click" onClick={() => nav(`/imaging/${s.id}`)}>
@@ -22,6 +27,92 @@ export default function ImagingList() {
               </tr>))}</tbody></table>)}
       </div>
     </>
+  )
+}
+
+function NewStudy({ onClose, onDone }: { onClose: () => void; onDone: (id: string) => void }) {
+  const { can } = useAuth()
+  const toast = useToast()
+  const wss = useLoad(() => api.get('/workspaces'), [])
+  const [wid, setWid] = useState('')           // '' = not chosen, 'new' = create one
+  const [pt, setPt] = useState({ display_name: '', age: '', sex: '' })
+  const [file, setFile] = useState<File | null>(null); const [preview, setPreview] = useState('')
+  const [mod, setMod] = useState('XR'); const [desc, setDesc] = useState('')
+  const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [over, setOver] = useState(false)
+  const pick = useRef<HTMLInputElement>(null); const cam = useRef<HTMLInputElement>(null)
+  const canCreate = can('workspace:create')
+  const isDicom = !!file && /\.dcm$/i.test(file.name)
+
+  useEffect(() => { if (wss.data && !wid) setWid(wss.data.length ? wss.data[0].id : canCreate ? 'new' : '') }, [wss.data])
+  useEffect(() => {
+    if (!file || isDicom) { setPreview(''); return }
+    const u = URL.createObjectURL(file); setPreview(u); return () => URL.revokeObjectURL(u)
+  }, [file])
+
+  const take = (f?: File | null) => { if (f) { setFile(f); setErr('') } }
+  async function submit() {
+    setErr('')
+    if (!file) return setErr('Choose or take a photo first.')
+    if (wid === 'new' && pt.display_name.trim().length < 2) return setErr('Enter a name or pseudonym for the new patient workspace.')
+    if (!wid) return setErr('Choose a patient workspace.')
+    setBusy(true)
+    try {
+      let target = wid
+      if (wid === 'new') {
+        const w = await api.post('/workspaces', { display_name: pt.display_name, age: pt.age ? Number(pt.age) : null, sex: pt.sex || null, synthetic: true })
+        target = w.id
+      }
+      const fd = new FormData(); fd.append('file', file); fd.append('workspace_id', target); fd.append('modality', mod); fd.append('description', desc)
+      const st = await api.upload('/imaging/studies', fd)
+      toast('Study added', 'ok'); onDone(st.id)
+    } catch (e: any) { setErr(e.message) } finally { setBusy(false) }
+  }
+
+  return (
+    <Modal title="New imaging study" onClose={onClose} wide>
+      <div className="col">
+        {err && <ErrorBox error={err} />}
+        <div>
+          <label className="f" htmlFor="nws">Patient workspace</label>
+          <select id="nws" value={wid} onChange={(e) => setWid(e.target.value)}>
+            {wss.data?.map((w: any) => <option key={w.id} value={w.id}>{w.display_name} — {w.internal_ref}</option>)}
+            {canCreate && <option value="new">＋ Create a new patient workspace…</option>}
+            {!wss.data?.length && !canCreate && <option value="">No workspaces available</option>}
+          </select>
+          {!canCreate && <div className="small muted" style={{ marginTop: 4 }}>Your role can add studies to existing workspaces. Ask a doctor or records officer to create a new one.</div>}
+        </div>
+        {wid === 'new' && (
+          <div className="card" style={{ background: 'var(--surface-2)' }}>
+            <div className="small muted" style={{ marginBottom: 8 }}>Use a pseudonym or internal label — avoid real names unless authorized. You will get access automatically.</div>
+            <div className="grid g3">
+              <div style={{ gridColumn: 'span 1' }}><label className="f" htmlFor="npn">Name / pseudonym</label><input id="npn" value={pt.display_name} onChange={(e) => setPt({ ...pt, display_name: e.target.value })} /></div>
+              <div><label className="f" htmlFor="npa">Age</label><input id="npa" type="number" min={0} max={120} value={pt.age} onChange={(e) => setPt({ ...pt, age: e.target.value })} /></div>
+              <div><label className="f" htmlFor="nps">Sex</label><select id="nps" value={pt.sex} onChange={(e) => setPt({ ...pt, sex: e.target.value })}><option value="">—</option><option>F</option><option>M</option><option>Other</option></select></div>
+            </div>
+          </div>)}
+
+        <div>
+          <label className="f">Image</label>
+          <div className={`dropzone ${over ? 'over' : ''}`} role="button" tabIndex={0} onClick={() => pick.current?.click()} onKeyDown={(e) => e.key === 'Enter' && pick.current?.click()}
+            onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); take(e.dataTransfer.files[0]) }}>
+            {preview ? <img src={preview} alt="Selected image preview" style={{ maxHeight: 200, maxWidth: '100%', borderRadius: 8 }} /> : <ImagePlus size={32} color="var(--teal)" />}
+            <div><b>{file ? file.name : 'Drop an image here or click to browse'}</b></div>
+            <div className="muted small">{file ? (isDicom ? 'DICOM file — modality is read from its header' : 'Click to choose a different file') : 'PNG, JPEG or DICOM (.dcm)'}</div>
+          </div>
+          <input ref={pick} type="file" hidden accept=".png,.jpg,.jpeg,.dcm,application/dicom,image/png,image/jpeg" onChange={(e) => take(e.target.files?.[0])} />
+          <input ref={cam} type="file" hidden accept="image/*" capture="environment" onChange={(e) => take(e.target.files?.[0])} />
+          <div style={{ marginTop: 8 }}><button type="button" className="btn sm" onClick={() => cam.current?.click()}><Camera size={14} /> Take a photo (phone / tablet camera)</button></div>
+        </div>
+
+        <div className="grid g2">
+          <div><label className="f" htmlFor="nmd">Modality</label>
+            <select id="nmd" value={mod} onChange={(e) => setMod(e.target.value)} disabled={isDicom}>{[['XR', 'X-ray'], ['CT', 'CT'], ['MR', 'MRI'], ['US', 'Ultrasound'], ['OT', 'Other / photo']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
+          <div><label className="f" htmlFor="nds">Description</label><input id="nds" placeholder="e.g. Chest PA view" value={desc} onChange={(e) => setDesc(e.target.value)} /></div>
+        </div>
+        <div className="alert info small">After upload you can adjust brightness/contrast, annotate, and run the configured analysis. DICOM patient identifiers are never displayed.</div>
+        <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy} onClick={submit}>{busy ? 'Uploading…' : 'Add study'}</button></div>
+      </div>
+    </Modal>
   )
 }
 

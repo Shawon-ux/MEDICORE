@@ -221,3 +221,41 @@ def admin_workspaces(user: User = Depends(require("grant:manage")), db: DB = Dep
     counts = dict(db.query(AccessGrant.workspace_id, func.count()).group_by(AccessGrant.workspace_id).all())
     return [{"id": w.id, "internal_ref": w.internal_ref, "synthetic": w.synthetic, "grants": counts.get(w.id, 0)}
             for w in db.query(Workspace).order_by(Workspace.created_at).all()]
+
+
+# ------------------------------------------------------------ AI settings
+class AiSettingsIn(BaseModel):
+    api_key: str | None = None      # None = leave unchanged, "" = remove stored key
+    general_mode: bool | None = None
+
+
+@router.get("/admin/ai-settings")
+def get_ai_settings(user: User = Depends(require("model:manage"))):
+    from ..services import llm
+    return llm.status()
+
+
+@router.put("/admin/ai-settings")
+def put_ai_settings(body: AiSettingsIn, request: Request, user: User = Depends(require("model:manage")), db: DB = Depends(get_db)):
+    from ..services import llm
+    if body.api_key is not None:
+        key = body.api_key.strip()
+        if key and (len(key) < 20 or " " in key):
+            raise HTTPException(422, "That does not look like a valid API key.")
+        llm.store_key(key)
+        audit(db, user, "ai_key_set" if key else "ai_key_removed", "settings", "anthropic", request=request)  # the key itself is never logged
+    if body.general_mode is not None:
+        llm.save_setting("general_mode", "on" if body.general_mode else "off")
+        audit(db, user, "ai_general_mode", "settings", "general_mode", "on" if body.general_mode else "off", request=request)
+    return llm.status()
+
+
+@router.post("/admin/ai-settings/test")
+def test_ai(user: User = Depends(require("model:manage"))):
+    from ..services import llm
+    if not llm.enabled():
+        raise HTTPException(409, "No API key configured.")
+    err = llm.test_connection()
+    if err:
+        raise HTTPException(502, err)
+    return {"ok": True, "model": llm.model_name()}

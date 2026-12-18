@@ -268,3 +268,9 @@ class Notification(Base):
     read: Mapped[bool] = mapped_column(Boolean, default=False)
     delivery_status: Mapped[str] = mapped_column(String(20), default="delivered")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class AppSetting(Base):
+    __tablename__ = "app_settings"
+    key: Mapped[str] = mapped_column(String(60), primary_key=True)
+    value: Mapped[str] = mapped_column(Text, default="")  # secrets are stored Fernet-encrypted

@@ -26,10 +26,10 @@ export default function Assistant() {
 
   return (
     <>
-      <PageHead title="AI Knowledge Assistant" sub="Evidence questions answered only from approved, versioned medical sources — with citations, or an honest 'insufficient evidence'." />
+      <PageHead title="AI Knowledge Assistant" sub="Ask anything. Answers come from approved sources with citations when available; otherwise the connected AI model answers from general knowledge, clearly labelled." />
       <div className="grid split" style={{ gridTemplateColumns: '1.8fr 1fr' }}>
         <div className="col">
-          <AiBanner text="Informational output retrieved from approved sources. It does not provide personalized diagnosis or treatment instructions." />
+          <AiBanner text="AI-assisted information. It does not provide personalized diagnosis or treatment instructions, and general-knowledge answers should be verified." />
           <div className="card col" style={{ minHeight: 420 }}>
             {thread.length === 0 && <Empty icon={<BookOpenCheck size={36} />} title="Ask a clinical evidence question" hint="Try one of the suggestions below." />}
             {thread.map((m, i) => <Exchange key={i} m={m} />)}
@@ -38,7 +38,7 @@ export default function Assistant() {
           </div>
           <div className="row wrap">{SUGGEST.map((s) => <button key={s} className="btn sm" onClick={() => ask(s)}>{s}</button>)}</div>
           <form className="row" onSubmit={submit}>
-            <input aria-label="Ask a question" placeholder="Ask about diagnostic criteria, monitoring, drug classes…" value={q} maxLength={500} onChange={(e) => setQ(e.target.value)} />
+            <input aria-label="Ask a question" placeholder="Ask any question — e.g. what is a psychopath, how does metformin work…" value={q} maxLength={500} onChange={(e) => setQ(e.target.value)} />
             <button className="btn primary" disabled={busy || q.trim().length < 3}><Send size={16} /> Ask</button>
           </form>
         </div>
@@ -72,7 +72,11 @@ function Exchange({ m }: { m: any }) {
             <div className="small muted">{e.license} · v{e.version} {e.url && <a href={e.url} target="_blank" rel="noreferrer noopener">source <ExternalLink size={11} /></a>}</div>
           </div>))}
       </>)}
-      {m.status !== 'answered' && <div className={`alert ${m.status === 'declined' ? 'warn' : 'info'}`}><ShieldAlert size={18} /><span><b>{m.status === 'declined' ? 'Out of scope' : 'Insufficient evidence'}.</b> {m.explanation}</span></div>}
+      {m.status === 'general' && (<>
+        <div className="row wrap"><Badge color="amber">General AI knowledge — not from approved sources</Badge><Badge color="violet">{`Written by ${m.generated_by}`}</Badge></div>
+        <div style={{ whiteSpace: 'pre-wrap' }}>{m.explanation}</div>
+      </>)}
+      {m.status !== 'answered' && m.status !== 'general' && <div className={`alert ${m.status === 'declined' ? 'warn' : 'info'}`}><ShieldAlert size={18} /><span><b>{m.status === 'declined' ? 'Out of scope' : 'Insufficient evidence'}.</b> {m.explanation}</span></div>}
       <ul className="small muted" style={{ margin: 0, paddingLeft: 18 }}>{m.limitations.map((l: string, i: number) => <li key={i}>{l}</li>)}</ul>
     </div>
   )

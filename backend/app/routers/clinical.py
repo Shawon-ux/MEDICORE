@@ -254,18 +254,28 @@ def knowledge_query(body: QueryIn, request: Request, user: User = Depends(requir
     sources = db.query(KnowledgeSource).filter_by(approval_status="approved").all()
     ans = retrieval.search(q, sources)
     ans["generated_by"] = "extractive"
-    if ans["status"] == "answered" and llm.enabled():  # retrieval/abstain/decline gates already passed
-        try:
-            out = llm.write_answer(q, ans["evidence"])
-            if out["text"]:
-                ans["explanation"], ans["generated_by"] = out["text"], out["model"]
-                ans["limitations"].insert(0, f"Explanation written by {out['model']} from the retrieved passages only; the question and passages were sent to Anthropic.")
-            else:
-                ans.update(status="abstained", evidence=[], generated_by=out["model"],
-                           explanation="The retrieved passages do not answer this question. No answer is given rather than guessing.",
-                           limitations=["Insufficient evidence in approved sources."])
-        except llm.LlmUnavailable:
-            ans["limitations"].insert(0, "The language model was unavailable, so an extractive summary of the passages is shown instead.")
+    if llm.enabled():
+        if ans["status"] == "answered":  # grounded in approved passages
+            try:
+                out = llm.write_answer(q, ans["evidence"])
+                if out["text"]:
+                    ans["explanation"], ans["generated_by"] = out["text"], out["model"]
+                    ans["limitations"].insert(0, f"Explanation written by {out['model']} from the retrieved passages only; the question and passages were sent to the AI provider.")
+                else:
+                    ans["status"] = "abstained"
+            except llm.LlmUnavailable:
+                ans["limitations"].insert(0, "The language model was unavailable, so an extractive summary of the passages is shown instead.")
+        if ans["status"] == "abstained" and llm.general_mode():  # no approved evidence -> general model knowledge, clearly labelled
+            try:
+                out = llm.general_answer(q)
+                ans.update(status="general", explanation=out["text"], generated_by=out["model"], evidence=[],
+                           limitations=["General AI knowledge — NOT taken from the approved sources, so no citations are available. Verify before relying on it.",
+                                        "Informational only — not a diagnosis or treatment instruction.",
+                                        f"Written by {out['model']}; the question was sent to the AI provider."])
+            except llm.LlmUnavailable as e:
+                ans["limitations"].append(f"General AI answer unavailable: {e}")
+    elif ans["status"] == "abstained":
+        ans["limitations"].append("No AI model is connected. An administrator can add an API key under Administration → AI settings to enable general answers.")
     ans["label"] = "Informational output generated from approved sources. Not medical advice."
     kq = KnowledgeQuery(user_id=user.id, query=q, answer=ans)
     db.add(kq)
