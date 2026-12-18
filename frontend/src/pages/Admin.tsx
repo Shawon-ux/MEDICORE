@@ -44,7 +44,7 @@ function UsersTab() {
       {add && <InviteUser roles={roles.data || []} onClose={() => setAdd(false)} onDone={(r: any) => { setAdd(false); setTemp({ email: r.user.email, pw: r.temporary_password }); reload(true) }} />}
       {temp && <Modal title="Temporary password" onClose={() => setTemp(null)}>
         <p>Share this for <b>{temp.email}</b> through an approved secure channel. It is shown only once.</p>
-        <div className="row"><code className="mono" style={{ fontSize: 16, background: 'var(--bg)', padding: '8px 12px', borderRadius: 8 }}>{temp.pw}</code>
+        <div className="row"><code className="mono" style={{ fontSize: 16, background: 'var(--surface-2)', padding: '8px 12px', borderRadius: 8 }}>{temp.pw}</code>
           <button className="btn sm" onClick={() => navigator.clipboard?.writeText(temp.pw)}><Copy size={13} /> Copy</button></div></Modal>}
       {conf && <Confirm title={conf.kind === 'reset' ? 'Reset password?' : 'Deactivate account?'} danger={conf.kind !== 'reset'}
         text={conf.kind === 'reset' ? `A new temporary password will be generated for ${conf.u.email} and all their sessions will be revoked.` : `${conf.u.email} will be signed out immediately and unable to sign in.`}

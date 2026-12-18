@@ -3,6 +3,7 @@ import { api, setUnauthorizedHandler, tokens } from './api'
 
 export interface User {
   id: string; name: string; email: string; role: string; role_label: string; permissions: string[]; mfa_enabled: boolean; notify_prefs: any
+  job_title: string; department: string; phone: string; bio: string; has_avatar: boolean; avatar_version: number
 }
 interface Ctx {
   user: User | null; ready: boolean

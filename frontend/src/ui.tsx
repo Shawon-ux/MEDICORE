@@ -1,5 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { Inbox, Sparkles, X } from 'lucide-react'
+import { api } from './api'
 
 // ---------------------------------------------------------------- toasts
 type ToastFn = (msg: string, kind?: 'ok' | 'err' | '') => void
@@ -24,7 +25,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 export const Spinner = () => <div className="center"><span className="spin" role="status" aria-label="Loading" /></div>
 
 export function Empty({ icon, title, hint, action }: { icon?: ReactNode; title: string; hint?: string; action?: ReactNode }) {
-  return <div className="empty">{icon ?? <Inbox size={34} />}<div style={{ fontWeight: 600, color: 'var(--navy)' }}>{title}</div>{hint && <div className="small">{hint}</div>}{action && <div style={{ marginTop: 12 }}>{action}</div>}</div>
+  return <div className="empty">{icon ?? <Inbox size={34} />}<div style={{ fontWeight: 600, color: 'var(--head)' }}>{title}</div>{hint && <div className="small">{hint}</div>}{action && <div style={{ marginTop: 12 }}>{action}</div>}</div>
 }
 
 export function Badge({ children, color = '' }: { children: ReactNode; color?: string }) {
@@ -107,3 +108,33 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = [], pollMs = 
 }
 
 export const ErrorBox = ({ error }: { error: string }) => <div className="alert err" role="alert">{error}</div>
+
+// ---------------------------------------------------------------- theme
+export function useTheme() {
+  const [theme, setTheme] = useState<'light' | 'dark'>((document.documentElement.dataset.theme as any) || 'light')
+  const toggle = useCallback(() => {
+    const next = theme === 'dark' ? 'light' : 'dark'
+    document.documentElement.dataset.theme = next
+    localStorage.setItem('mc_theme', next)
+    setTheme(next)
+  }, [theme])
+  return { theme, toggle }
+}
+
+// ---------------------------------------------------------------- avatar (photo is fetched with auth, so it becomes a blob URL)
+const avatarCache = new Map<string, Promise<string>>()
+export function Avatar({ user, size = 36 }: { user: { id: string; name: string; has_avatar: boolean; avatar_version: number }; size?: number }) {
+  const [src, setSrc] = useState('')
+  useEffect(() => {
+    if (!user.has_avatar) { setSrc(''); return }
+    const key = `${user.id}:${user.avatar_version}`
+    if (!avatarCache.has(key)) avatarCache.set(key, api.blobUrl(`/users/${user.id}/avatar`).catch(() => ''))
+    let live = true
+    avatarCache.get(key)!.then((u) => live && setSrc(u))
+    return () => { live = false }
+  }, [user.id, user.has_avatar, user.avatar_version])
+  const initials = user.name.replace(/^(Dr\.?|Prof\.?)\s+/i, '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
+  return src
+    ? <img className="avatar" src={src} alt="" width={size} height={size} style={{ width: size, height: size }} />
+    : <span className="avatar" aria-hidden="true" style={{ width: size, height: size, fontSize: size * 0.38 }}>{initials || '?'}</span>
+}

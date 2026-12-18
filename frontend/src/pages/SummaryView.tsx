@@ -48,7 +48,7 @@ export default function SummaryView() {
       <div className="grid split" style={{ marginTop: 16 }}>
         <div className="col">
           {content.warnings.length > 0 && (
-            <div className="card" style={{ borderColor: '#f3dfa6', background: '#fffdf5' }}>
+            <div className="card" style={{ borderColor: 'var(--amber)', background: 'var(--amber-soft)' }}>
               <div className="card-h"><h3 className="row"><AlertTriangle size={18} color="var(--amber)" /> Flags for the reviewer</h3></div>
               {content.warnings.map((w: any, i: number) => (
                 <div key={i} className="row" style={{ alignItems: 'flex-start', padding: '6px 0' }}>

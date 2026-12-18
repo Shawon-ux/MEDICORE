@@ -28,6 +28,12 @@ class User(Base):
     failed_logins: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     notify_prefs: Mapped[dict] = mapped_column(JSON, default=lambda: {"processing": True, "reviews": True})
+    job_title: Mapped[str] = mapped_column(String(120), default="")
+    department: Mapped[str] = mapped_column(String(120), default="")
+    phone: Mapped[str] = mapped_column(String(40), default="")
+    bio: Mapped[str] = mapped_column(String(600), default="")
+    avatar_key: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    avatar_version: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 

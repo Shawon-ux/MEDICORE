@@ -1,14 +1,18 @@
 from datetime import timedelta
 
 import pyotp
-from fastapi import APIRouter, Depends, HTTPException, Request
+import io
+
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi.responses import Response
+from PIL import Image, ImageOps
 from pydantic import BaseModel
 from sqlalchemy.orm import Session as DB
 
 from ..db import get_db
 from ..models import Notification, User, now
 from ..security import (PERMISSIONS, ROLE_LABELS, audit, check_password_strength, current_user, hash_password,
-                        issue_tokens, rate_limit, refresh_tokens, revoke_user_sessions, verify_password, client_ip)
+                        issue_tokens, load_bytes, rate_limit, store_bytes, refresh_tokens, revoke_user_sessions, verify_password, client_ip)
 
 router = APIRouter(tags=["auth"])
 
@@ -26,7 +30,8 @@ class RefreshIn(BaseModel):
 def user_out(u: User) -> dict:
     return {"id": u.id, "name": u.name, "email": u.email, "role": u.role, "role_label": ROLE_LABELS.get(u.role, u.role),
             "permissions": sorted(PERMISSIONS.get(u.role, set())), "mfa_enabled": u.mfa_enabled, "status": u.status,
-            "notify_prefs": u.notify_prefs or {}}
+            "notify_prefs": u.notify_prefs or {}, "job_title": u.job_title or "", "department": u.department or "",
+            "phone": u.phone or "", "bio": u.bio or "", "has_avatar": bool(u.avatar_key), "avatar_version": u.avatar_version or 0}
 
 
 @router.post("/auth/login")
@@ -150,3 +155,62 @@ def mark_read(user: User = Depends(current_user), db: DB = Depends(get_db)):
     db.query(Notification).filter_by(user_id=user.id, read=False).update({"read": True})
     db.commit()
     return {"ok": True}
+
+
+# ------------------------------------------------------------ profile
+class ProfileIn(BaseModel):
+    name: str
+    job_title: str = ""
+    department: str = ""
+    phone: str = ""
+    bio: str = ""
+
+
+@router.put("/users/me/profile")
+def update_profile(body: ProfileIn, request: Request, user: User = Depends(current_user), db: DB = Depends(get_db)):
+    name = " ".join(body.name.split())
+    if len(name) < 2:
+        raise HTTPException(422, "Please enter your full name (at least 2 characters).")
+    user.name, user.job_title, user.department = name[:120], body.job_title.strip()[:120], body.department.strip()[:120]
+    user.phone, user.bio = body.phone.strip()[:40], body.bio.strip()[:600]
+    db.commit()
+    audit(db, user, "profile_updated", "user", user.id, request=request)
+    return user_out(user)
+
+
+@router.post("/users/me/avatar")
+async def upload_avatar(request: Request, file: UploadFile = File(...), user: User = Depends(current_user), db: DB = Depends(get_db)):
+    data = await file.read(5 * 1024 * 1024 + 1)
+    if len(data) > 5 * 1024 * 1024:
+        raise HTTPException(413, "Photo must be under 5 MB.")
+    try:
+        Image.open(io.BytesIO(data)).verify()
+        raw = Image.open(io.BytesIO(data))
+        if raw.format not in ("PNG", "JPEG", "WEBP"):
+            raise ValueError
+        im = ImageOps.exif_transpose(raw)
+        im = ImageOps.fit(im.convert("RGB"), (256, 256))  # centre-crop square, re-encoded (strips metadata)
+    except Exception:
+        raise HTTPException(422, "Please upload a valid PNG, JPEG or WebP image.")
+    out = io.BytesIO()
+    im.save(out, "JPEG", quality=88)
+    user.avatar_key = store_bytes(out.getvalue())
+    user.avatar_version = (user.avatar_version or 0) + 1
+    db.commit()
+    audit(db, user, "avatar_updated", "user", user.id, request=request)
+    return user_out(user)
+
+
+@router.delete("/users/me/avatar")
+def delete_avatar(user: User = Depends(current_user), db: DB = Depends(get_db)):
+    user.avatar_key, user.avatar_version = None, (user.avatar_version or 0) + 1
+    db.commit()
+    return user_out(user)
+
+
+@router.get("/users/{uid}/avatar")
+def get_avatar(uid: str, _: User = Depends(current_user), db: DB = Depends(get_db)):
+    u = db.get(User, uid)
+    if not u or not u.avatar_key:
+        raise HTTPException(404, "No photo.")
+    return Response(load_bytes(u.avatar_key), media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})

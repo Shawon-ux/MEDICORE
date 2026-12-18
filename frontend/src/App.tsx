@@ -1,9 +1,9 @@
 import { ReactNode, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { Activity, Bell, BookOpenCheck, ClipboardCheck, FolderHeart, LayoutDashboard, LogOut, Menu, ScanLine, ScrollText, Search, Settings, ShieldCheck, BarChart3, UserCircle } from 'lucide-react'
+import { Activity, Bell, Moon, Sun, BookOpenCheck, ClipboardCheck, FolderHeart, LayoutDashboard, LogOut, Menu, ScanLine, ScrollText, Search, Settings, ShieldCheck, BarChart3 } from 'lucide-react'
 import { useAuth } from './auth'
 import { api, fmtDateTime } from './api'
-import { Spinner } from './ui'
+import { Avatar, Spinner, useTheme } from './ui'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
 import Workspaces from './pages/Workspaces'
@@ -89,6 +89,7 @@ function Shell() {
   const { user, logout, can } = useAuth()
   const [open, setOpen] = useState(false)
   const loc = useLocation()
+  const { theme, toggle } = useTheme()
   useEffect(() => setOpen(false), [loc.pathname])
   const links: [string, string, any, boolean][] = [
     ['/', 'Dashboard', <LayoutDashboard size={18} />, true],
@@ -117,10 +118,11 @@ function Shell() {
           <button className="btn ghost icon menu-btn" aria-label="Menu" onClick={() => setOpen(!open)}><Menu size={20} /></button>
           {can('doc:view') ? <GlobalSearch /> : <div className="grow" />}
           <div className="grow" />
+          <button className="btn ghost icon theme-btn" onClick={toggle} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} title={theme === 'dark' ? 'Light mode' : 'Night mode'}>{theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}</button>
           <Notifications />
           <Link to="/profile" className="row" style={{ color: 'inherit' }}>
-            <UserCircle size={30} color="var(--teal)" />
-            <div style={{ lineHeight: 1.2 }}><div style={{ fontWeight: 600 }}>{user!.name}</div><div className="muted small">{user!.role_label}</div></div>
+            <Avatar user={user!} size={36} />
+            <div style={{ lineHeight: 1.2 }}><div style={{ fontWeight: 600 }}>{user!.name}</div><div className="muted small">{user!.job_title || user!.role_label}</div></div>
           </Link>
           <button className="btn ghost icon" aria-label="Sign out" title="Sign out" onClick={logout}><LogOut size={18} /></button>
         </header>

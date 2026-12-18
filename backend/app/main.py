@@ -15,9 +15,24 @@ from .db import Base, SessionLocal, engine
 from .routers import admin, auth, clinical, documents, workspaces
 
 
+def _add_missing_columns():
+    """Tiny forward-only migration so existing databases gain new columns (use Alembic for a real deployment)."""
+    from sqlalchemy import inspect, text
+    insp = inspect(engine)
+    with engine.begin() as cx:
+        for table in Base.metadata.sorted_tables:
+            have = {c["name"] for c in insp.get_columns(table.name)}
+            for col in table.columns:
+                if col.name not in have:
+                    ddl = col.type.compile(engine.dialect)
+                    default = "''" if ddl.startswith("VARCHAR") and not col.nullable else ("0" if not col.nullable and ddl == "INTEGER" else None)
+                    cx.execute(text(f'ALTER TABLE {table.name} ADD COLUMN {col.name} {ddl}' + (f" DEFAULT {default}" if default else "")))
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(engine)
+    _add_missing_columns()
     if os.environ.get("MEDICORE_SEED", "1") == "1":
         from .seed import seed
         db = SessionLocal()
