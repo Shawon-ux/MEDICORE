@@ -12,7 +12,7 @@ from ..models import (AccessGrant, ClinicalEntity, Document, ImagingStudy, Infer
                       ModelRegistry, RecordSummary, ReviewTask, SummarySource, User, Workspace, now)
 from ..security import (CLINICAL_ROLES, PERMISSIONS, audit, current_user, load_bytes, notify, rate_limit, require, sha256, store_bytes, workspace_for)
 from ..services import imaging as img
-from ..services import retrieval
+from ..services import llm, retrieval
 from ..services.summarizer import build_summary
 from .workspaces import my_workspace_ids
 
@@ -253,11 +253,24 @@ def knowledge_query(body: QueryIn, request: Request, user: User = Depends(requir
     rate_limit(f"kq:{user.id}", 30, 60)
     sources = db.query(KnowledgeSource).filter_by(approval_status="approved").all()
     ans = retrieval.search(q, sources)
+    ans["generated_by"] = "extractive"
+    if ans["status"] == "answered" and llm.enabled():  # retrieval/abstain/decline gates already passed
+        try:
+            out = llm.write_answer(q, ans["evidence"])
+            if out["text"]:
+                ans["explanation"], ans["generated_by"] = out["text"], out["model"]
+                ans["limitations"].insert(0, f"Explanation written by {out['model']} from the retrieved passages only; the question and passages were sent to Anthropic.")
+            else:
+                ans.update(status="abstained", evidence=[], generated_by=out["model"],
+                           explanation="The retrieved passages do not answer this question. No answer is given rather than guessing.",
+                           limitations=["Insufficient evidence in approved sources."])
+        except llm.LlmUnavailable:
+            ans["limitations"].insert(0, "The language model was unavailable, so an extractive summary of the passages is shown instead.")
     ans["label"] = "Informational output generated from approved sources. Not medical advice."
     kq = KnowledgeQuery(user_id=user.id, query=q, answer=ans)
     db.add(kq)
     db.commit()
-    audit(db, user, "knowledge_query", "knowledge", kq.id, ans["status"], request=request)  # query text not logged (may hold PHI)
+    audit(db, user, "knowledge_query", "knowledge", kq.id, f'{ans["status"]} via {ans["generated_by"]}', request=request)  # query text not logged (may hold PHI)
     return {"id": kq.id, "query": q, **ans, "created_at": kq.created_at.isoformat()}
 
 

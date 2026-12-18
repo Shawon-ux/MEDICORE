@@ -146,7 +146,7 @@ function HealthTab() {
   const Row = ({ k, v, ok }: any) => <div className="row between" style={{ padding: '9px 0', borderBottom: '1px solid var(--line)' }}><span>{k}</span><Badge color={ok === undefined ? '' : ok ? 'green' : 'amber'}>{String(v)}</Badge></div>
   return (
     <div className="grid g2">
-      <div className="card"><h3 style={{ marginBottom: 6 }}>Services</h3><Row k="Database" v={data.database} ok={data.database === 'ok'} /><Row k="Encrypted object store" v={`${data.storage_files} files`} ok /><Row k="OCR engine (Tesseract)" v={data.ocr_engine ? 'available' : 'not installed'} ok={data.ocr_engine} /><Row k="Models enabled" v={data.models_enabled} /><Row k="Users" v={data.users} /></div>
+      <div className="card"><h3 style={{ marginBottom: 6 }}>Services</h3><Row k="Database" v={data.database} ok={data.database === 'ok'} /><Row k="Encrypted object store" v={`${data.storage_files} files`} ok /><Row k="OCR engine (Tesseract)" v={data.ocr_engine ? 'available' : 'not installed'} ok={data.ocr_engine} /><Row k="Claude-written answers" v={data.llm?.enabled ? `on (${data.llm.model})` : 'off — set ANTHROPIC_API_KEY'} /><Row k="Models enabled" v={data.models_enabled} /><Row k="Users" v={data.users} /></div>
       <div className="card"><h3 style={{ marginBottom: 6 }}>Processing queue</h3><Row k="Queued" v={data.queue.queued} /><Row k="Processing" v={data.queue.processing} /><Row k="Failed documents" v={data.queue.failed} ok={data.queue.failed === 0} />
         <div className="small muted" style={{ marginTop: 10 }}>Server time {data.time}. Auto-refreshes every 5 s.</div></div>
     </div>

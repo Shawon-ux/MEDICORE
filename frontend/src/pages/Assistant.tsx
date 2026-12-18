@@ -62,7 +62,7 @@ function Exchange({ m }: { m: any }) {
     <div className="col" style={{ gap: 8 }}>
       <div className="bubble-q">{m.query}</div>
       {m.status === 'answered' && (<>
-        <div className="row wrap"><Badge color="violet">Generated explanation</Badge>{m.weak && <Badge color="amber">Weak evidence match</Badge>}</div>
+        <div className="row wrap"><Badge color="violet">{m.generated_by && m.generated_by !== 'extractive' ? `Written by ${m.generated_by}` : 'Extractive summary'}</Badge>{m.weak && <Badge color="amber">Weak evidence match</Badge>}</div>
         <div>{m.explanation}</div>
         <div className="small muted" style={{ fontWeight: 600 }}>Retrieved evidence</div>
         {m.evidence.map((e: any) => (

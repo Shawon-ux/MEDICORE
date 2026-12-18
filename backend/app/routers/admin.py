@@ -179,7 +179,7 @@ def health(user: User = Depends(require("system:health")), db: DB = Depends(get_
     queue = dict(db.query(Document.status, func.count()).group_by(Document.status).all())
     return {"database": "ok", "storage_files": len(list(config.STORAGE.glob("*.bin"))), "ocr_engine": ocr,
             "queue": {"queued": queue.get("queued", 0), "processing": queue.get("processing", 0), "failed": queue.get("failed", 0)},
-            "users": db.query(User).count(), "models_enabled": db.query(ModelRegistry).filter_by(enabled=True).count(),
+            "llm": __import__("app.services.llm", fromlist=["status"]).status(), "users": db.query(User).count(), "models_enabled": db.query(ModelRegistry).filter_by(enabled=True).count(),
             "time": now().isoformat()}
 
 

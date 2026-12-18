@@ -12,3 +12,4 @@ pydicom
 # optional: pytesseract (needs the Tesseract binary) for scanned-document OCR
 pytest
 httpx
+anthropic
