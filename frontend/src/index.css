@@ -289,3 +289,27 @@ th { font-size: 13px; padding: 13px 18px; } td { padding: 15px 18px; font-size: 
 
 .row-link { transition: background .2s, transform .2s; } .row-link:hover { background: var(--hover); transform: translateX(4px); text-decoration: none; }
 .chat-shell .page-anim { display: contents; }
+
+/* sidebar always fills the full viewport height, whatever the page length */
+@media (min-width: 861px) {
+  .sidebar { position: fixed; left: 0; top: 0; bottom: 0; height: 100vh; overflow-y: auto; z-index: 30; }
+  .main { margin-left: 272px; }
+}
+html, body { min-height: 100%; }
+
+/* search box: icon must not overlap the text */
+.search { min-width: 0; }
+.search input[type], .search input { padding-left: 46px !important; padding-right: 14px; }
+.search svg { top: 50% !important; left: 16px !important; transform: translateY(-50%); pointer-events: none; }
+
+/* profile chip in the top bar */
+.profile-chip { display: flex; align-items: center; gap: 12px; padding: 5px 16px 5px 6px; border: 1px solid var(--line); border-radius: 99px; color: inherit; background: var(--surface); transition: border-color .2s, box-shadow .2s, transform .2s; text-decoration: none; }
+.profile-chip:hover { border-color: var(--teal); box-shadow: 0 6px 18px rgba(15,39,66,.12); transform: translateY(-1px); text-decoration: none; }
+.profile-chip .who { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
+.profile-chip .who b { font-size: 15px; } .profile-chip .who span { font-size: 13px; color: var(--muted); max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) { .profile-chip .who { display: none; } .profile-chip { padding: 4px; } }
+
+/* mobile menu: hidden on desktop, with a backdrop when open */
+.scrim { position: fixed; inset: 0; background: rgba(5,15,30,.55); z-index: 35; animation: fade .2s both; }
+@media (min-width: 861px) { .menu-btn { display: none !important; } .scrim { display: none; } }
+@media (max-width: 860px) { .main { margin-left: 0; } .sidebar { z-index: 40; } }

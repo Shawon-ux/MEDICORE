@@ -104,6 +104,7 @@ function Shell() {
   return (
     <div className="shell">
       <a className="skip" href="#main">Skip to content</a>
+      {open && <div className="scrim" onClick={() => setOpen(false)} aria-hidden="true" />}
       <aside className={`sidebar ${open ? 'open' : ''}`} aria-label="Main navigation">
         <div className="brand"><span className="logo"><Activity size={20} color="#fff" /></span>MediCore</div>
         <nav className="nav">
@@ -120,9 +121,9 @@ function Shell() {
           <div className="grow" />
           <button className="btn ghost icon theme-btn" onClick={toggle} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} title={theme === 'dark' ? 'Light mode' : 'Night mode'}>{theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}</button>
           <Notifications />
-          <Link to="/profile" className="row" style={{ color: 'inherit' }}>
-            <Avatar user={user!} size={36} />
-            <div style={{ lineHeight: 1.2 }}><div style={{ fontWeight: 600 }}>{user!.name}</div><div className="muted small">{user!.job_title || user!.role_label}</div></div>
+          <Link to="/profile" className="profile-chip" title="Open my profile">
+            <Avatar user={user!} size={40} />
+            <div className="who"><b>My profile</b><span>{user!.name}</span></div>
           </Link>
           <button className="btn ghost icon" aria-label="Sign out" title="Sign out" onClick={logout}><LogOut size={18} /></button>
         </header>
