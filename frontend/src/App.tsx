@@ -127,6 +127,7 @@ function Shell() {
           <button className="btn ghost icon" aria-label="Sign out" title="Sign out" onClick={logout}><LogOut size={18} /></button>
         </header>
         <main id="main" className="page">
+          <div key={loc.pathname} className="page-anim">
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/workspaces" element={<Guard perm="doc:view"><Workspaces /></Guard>} />
@@ -143,6 +144,7 @@ function Shell() {
             <Route path="/profile" element={<Profile />} />
             <Route path="*" element={<Navigate to="/" />} />
           </Routes>
+          </div>
         </main>
       </div>
     </div>

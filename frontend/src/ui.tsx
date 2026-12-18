@@ -1,4 +1,4 @@
-import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, Fragment, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { Inbox, Sparkles, X } from 'lucide-react'
 import { api } from './api'
 
@@ -137,4 +137,73 @@ export function Avatar({ user, size = 36 }: { user: { id: string; name: string; 
   return src
     ? <img className="avatar" src={src} alt="" width={size} height={size} style={{ width: size, height: size }} />
     : <span className="avatar" aria-hidden="true" style={{ width: size, height: size, fontSize: size * 0.38 }}>{initials || '?'}</span>
+}
+
+// ---------------------------------------------------------------- animated number
+export function useCountUp(target: number, ms = 900) {
+  const [v, setV] = useState(0)
+  useEffect(() => {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setV(target); return }
+    let raf = 0; const t0 = performance.now()
+    const tick = (t: number) => { const p = Math.min(1, (t - t0) / ms); setV(Math.round(target * (1 - Math.pow(1 - p, 3)))); if (p < 1) raf = requestAnimationFrame(tick) }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [target, ms])
+  return v
+}
+export const CountUp = ({ value }: { value: number }) => <>{useCountUp(value)}</>
+
+// ---------------------------------------------------------------- tiny safe markdown renderer (no HTML injection)
+function inline(text: string, key: string): ReactNode[] {
+  const out: ReactNode[] = []
+  const re = /(\*\*[^*]+\*\*|\*[^*\s][^*]*\*|`[^`]+`|\[\d+\])/g
+  let last = 0, m: RegExpExecArray | null, i = 0
+  while ((m = re.exec(text))) {
+    if (m.index > last) out.push(text.slice(last, m.index))
+    const t = m[0]
+    if (t.startsWith('**')) out.push(<strong key={`${key}b${i}`}>{inline(t.slice(2, -2), `${key}b${i}`)}</strong>)
+    else if (t.startsWith('`')) out.push(<code key={`${key}c${i}`}>{t.slice(1, -1)}</code>)
+    else if (t.startsWith('[')) out.push(<span key={`${key}r${i}`} className="cite-chip" style={{ cursor: 'default' }}>{t.slice(1, -1)}</span>)
+    else out.push(<em key={`${key}i${i}`}>{t.slice(1, -1)}</em>)
+    last = m.index + t.length; i++
+  }
+  if (last < text.length) out.push(text.slice(last))
+  return out
+}
+
+export function Markdown({ text }: { text: string }) {
+  const lines = text.replace(/\r/g, '').split('\n')
+  const blocks: ReactNode[] = []
+  let i = 0, k = 0
+  const isTableSep = (l: string) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l)
+  const cells = (l: string) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim())
+  while (i < lines.length) {
+    const line = lines[i]
+    if (!line.trim()) { i++; continue }
+    if (/^\s*(-{3,}|\*{3,})\s*$/.test(line)) { blocks.push(<hr key={k++} />); i++; continue }
+    const h = /^(#{1,4})\s+(.*)$/.exec(line)
+    if (h) { const L = Math.min(h[1].length + 1, 4); const Tag = `h${L}` as any; blocks.push(<Tag key={k++}>{inline(h[2], `h${k}`)}</Tag>); i++; continue }
+    if (line.includes('|') && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+      const head = cells(line); i += 2; const rows: string[][] = []
+      while (i < lines.length && lines[i].includes('|') && lines[i].trim()) rows.push(cells(lines[i++]))
+      blocks.push(<table key={k++}><thead><tr>{head.map((c, j) => <th key={j}>{inline(c, `th${j}`)}</th>)}</tr></thead>
+        <tbody>{rows.map((r, a) => <tr key={a}>{r.map((c, j) => <td key={j}>{inline(c, `td${a}${j}`)}</td>)}</tr>)}</tbody></table>)
+      continue
+    }
+    const ul = /^\s*[-*•]\s+/, ol = /^\s*\d+[.)]\s+/
+    if (ul.test(line) || ol.test(line)) {
+      const ordered = ol.test(line); const items: string[] = []
+      while (i < lines.length && (ordered ? ol : ul).test(lines[i])) {
+        let t = lines[i].replace(ordered ? ol : ul, ''); i++
+        while (i < lines.length && lines[i].trim() && /^\s{2,}\S/.test(lines[i]) && !ul.test(lines[i]) && !ol.test(lines[i])) t += ' ' + lines[i++].trim()
+        items.push(t)
+      }
+      const L = items.map((t, j) => <li key={j}>{inline(t, `li${k}${j}`)}</li>)
+      blocks.push(ordered ? <ol key={k++}>{L}</ol> : <ul key={k++}>{L}</ul>); continue
+    }
+    const para: string[] = []
+    while (i < lines.length && lines[i].trim() && !/^(#{1,4}\s|\s*[-*•]\s|\s*\d+[.)]\s)/.test(lines[i]) && !(lines[i].includes('|') && isTableSep(lines[i + 1] || ''))) para.push(lines[i++])
+    blocks.push(<p key={k++}>{para.map((p, j) => <Fragment key={j}>{j > 0 && <br />}{inline(p, `p${k}${j}`)}</Fragment>)}</p>)
+  }
+  return <div className="md">{blocks}</div>
 }

@@ -333,3 +333,9 @@ def all_studies(user: User = Depends(require("imaging:view")), db: DB = Depends(
         o["workspace"] = ws.display_name if ws else ""
         out.append(o)
     return out
+
+
+@router.get("/knowledge/status")
+def knowledge_status(user: User = Depends(require("knowledge:query"))):
+    st = llm.status()
+    return {"enabled": st["enabled"], "provider": st["provider"], "model": st["model"]}  # no key material
