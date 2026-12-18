@@ -143,9 +143,11 @@ def set_prefs(body: PrefsIn, user: User = Depends(current_user), db: DB = Depend
 
 # ------------------------------------------------------------ notifications (FR-11)
 @router.get("/notifications")
-def notifications(user: User = Depends(current_user), db: DB = Depends(get_db)):
-    rows = db.query(Notification).filter_by(user_id=user.id).order_by(Notification.created_at.desc()).limit(30).all()
-    return {"unread": sum(1 for r in rows if not r.read),
+def notifications(limit: int = 30, user: User = Depends(current_user), db: DB = Depends(get_db)):
+    limit = max(1, min(limit, 200))
+    rows = db.query(Notification).filter_by(user_id=user.id).order_by(Notification.created_at.desc()).limit(limit).all()
+    unread = db.query(Notification).filter_by(user_id=user.id, read=False).count()
+    return {"unread": unread,
             "items": [{"id": r.id, "kind": r.kind, "message": r.message, "link": r.link, "read": r.read,
                        "created_at": r.created_at.isoformat()} for r in rows]}
 
@@ -153,6 +155,16 @@ def notifications(user: User = Depends(current_user), db: DB = Depends(get_db)):
 @router.post("/notifications/read")
 def mark_read(user: User = Depends(current_user), db: DB = Depends(get_db)):
     db.query(Notification).filter_by(user_id=user.id, read=False).update({"read": True})
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/notifications/{nid}/read")
+def mark_one_read(nid: str, user: User = Depends(current_user), db: DB = Depends(get_db)):
+    n = db.query(Notification).filter_by(id=nid, user_id=user.id).first()  # only your own notifications
+    if not n:
+        raise HTTPException(404, "Notification not found.")
+    n.read = True
     db.commit()
     return {"ok": True}
 

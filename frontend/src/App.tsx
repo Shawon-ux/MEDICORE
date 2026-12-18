@@ -1,8 +1,9 @@
 import { ReactNode, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { Activity, Bell, Moon, Sun, BookOpenCheck, ClipboardCheck, FolderHeart, LayoutDashboard, LogOut, Menu, ScanLine, ScrollText, Search, Settings, ShieldCheck, BarChart3 } from 'lucide-react'
+import { Activity, Bell, Moon, Sun, BookOpenCheck, ClipboardCheck, FolderHeart, LayoutDashboard, LogOut, Menu, ScanLine, ScrollText, Search, Settings, ShieldCheck, BarChart3, ArrowRight } from 'lucide-react'
 import { useAuth } from './auth'
 import { api, fmtDateTime } from './api'
+import Notifs from './pages/Notifications'
 import { Avatar, Spinner, useTheme } from './ui'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
@@ -37,19 +38,20 @@ function Notifications() {
   }, [])
   return (
     <div style={{ position: 'relative' }} ref={ref}>
-      <button className="btn ghost icon" aria-label={`Notifications, ${d.unread} unread`} onClick={() => { setOpen(!open); if (!open && d.unread) api.post('/notifications/read').then(() => setTimeout(load, 1500)) }}>
+      <button className="btn ghost icon" aria-label={`Notifications, ${d.unread} unread`} onClick={() => { setOpen(!open); load() }}>
         <Bell size={20} />
         {d.unread > 0 && <span style={{ position: 'absolute', top: 2, right: 2, background: 'var(--red)', color: '#fff', borderRadius: 99, fontSize: 10, minWidth: 16, height: 16, display: 'grid', placeItems: 'center', fontWeight: 700 }}>{d.unread}</span>}
       </button>
       {open && (
         <div className="drop" style={{ left: 'auto', right: 0, width: 340, top: 46 }}>
-          <div style={{ padding: '6px 10px', fontWeight: 700 }}>Notifications</div>
+          <div className="row between" style={{ padding: '6px 10px' }}><b style={{ fontSize: 16 }}>Notifications</b>{d.unread > 0 && <button className="btn sm ghost" onClick={() => api.post('/notifications/read').then(load)}>Mark all read</button>}</div>
           {d.items.length === 0 && <div className="muted small" style={{ padding: 12 }}>You're all caught up.</div>}
-          {d.items.map((n: any) => (
-            <a key={n.id} href={n.link || '#'} onClick={(e) => { e.preventDefault(); setOpen(false); n.link && nav(n.link) }} style={{ opacity: n.read ? .65 : 1 }}>
-              <div>{n.message}</div><div className="muted small">{fmtDateTime(n.created_at)}</div>
+          {d.items.slice(0, 6).map((n: any) => (
+            <a key={n.id} href={n.link || '#'} onClick={(e) => { e.preventDefault(); setOpen(false); if (!n.read) api.post(`/notifications/${n.id}/read`).then(load); n.link && nav(n.link) }} style={{ opacity: n.read ? .65 : 1 }}>
+              <div>{!n.read && <span className="unread-dot" />}{n.message}</div><div className="muted small">{fmtDateTime(n.created_at)}</div>
             </a>
           ))}
+          <Link to="/notifications" className="see-all" onClick={() => setOpen(false)}>See all notifications <ArrowRight size={15} /></Link>
         </div>
       )}
     </div>
@@ -109,10 +111,9 @@ function Shell() {
         <div className="brand"><span className="logo"><Activity size={20} color="#fff" /></span>MediCore</div>
         <nav className="nav">
           {links.filter((l) => l[3]).map(([to, label, icon]) => (
-            <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => (isActive ? 'active' : '')}>{icon}{label}</NavLink>
+            <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => (isActive || inSection(to, loc.pathname) ? 'active' : '')}>{icon}{label}</NavLink>
           ))}
         </nav>
-        <div className="side-foot"><ShieldCheck size={13} style={{ verticalAlign: -2 }} /> Decision-support aid only. AI outputs require professional review. Demo uses synthetic data.</div>
       </aside>
       <div className="main">
         <header className="topbar">
@@ -137,6 +138,7 @@ function Shell() {
             <Route path="/summaries/:id" element={<Guard perm="doc:view"><SummaryView /></Guard>} />
             <Route path="/imaging" element={<Guard perm="imaging:view"><ImagingList /></Guard>} />
             <Route path="/imaging/:id" element={<Guard perm="imaging:view"><ImagingView /></Guard>} />
+            <Route path="/notifications" element={<Notifs />} />
             <Route path="/assistant" element={<Guard perm="knowledge:query"><Assistant /></Guard>} />
             <Route path="/reviews" element={<Guard perm="doc:view"><Reviews /></Guard>} />
             <Route path="/analytics" element={<Guard perm="analytics:view"><Analytics /></Guard>} />
@@ -151,6 +153,9 @@ function Shell() {
     </div>
   )
 }
+
+const SECTIONS: Record<string, string[]> = { '/workspaces': ['/documents', '/summaries'], '/imaging': [] }
+export const inSection = (to: string, path: string) => (SECTIONS[to] || []).some((p) => path.startsWith(p))
 
 export default function App() {
   const { user, ready } = useAuth()
