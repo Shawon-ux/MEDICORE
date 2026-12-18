@@ -1,0 +1,14 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+pyjwt
+argon2-cffi
+python-multipart
+pypdf
+pillow
+cryptography
+pyotp
+pydicom
+# optional: pytesseract (needs the Tesseract binary) for scanned-document OCR
+pytest
+httpx

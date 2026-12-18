@@ -1,0 +1,11 @@
+# Single-container deployment (SQLite + in-process worker pool). Build context is the repo root.
+services:
+  medicore:
+    build: { context: ., dockerfile: backend/Dockerfile }
+    ports: ["8000:8000"]
+    environment:
+      MEDICORE_SEED: "1"            # set to 0 in any real environment
+      # JWT_SECRET / FILE_KEY: provide via secrets in production; otherwise generated into the data volume
+    volumes: ["medicore-data:/data"]
+volumes:
+  medicore-data:
